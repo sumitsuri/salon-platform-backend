@@ -4,10 +4,12 @@ import com.salonplatform.config.ProductTelemetryProperties;
 import com.salonplatform.config.ProductTelemetrySchemaPatch;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -33,8 +35,10 @@ public class ProductUsageRollupService {
     }
 
     public void rollupDay(LocalDate usageDate) {
-        Instant from = usageDate.atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant to = usageDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        // The PostgreSQL JDBC driver cannot bind java.time.Instant via setObject (SQLState 07006, which Spring
+        // surfaces as a misleading "bad SQL grammar"), so bind java.sql.Timestamp like the rest of the codebase.
+        Timestamp from = Timestamp.from(usageDate.atStartOfDay(ZoneOffset.UTC).toInstant());
+        Timestamp to = Timestamp.from(usageDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
         Date sqlDate = Date.valueOf(usageDate);
 
         schemaPatch.ensureUsageRollupTables();
@@ -91,7 +95,9 @@ public class ProductUsageRollupService {
                         """, sqlDate, from, to);
 
         } catch (Exception e) {
-            log.warn("Product usage rollup failed for {}: {}", usageDate, e.getMessage());
+            // Spring's wrapper message only carries the SQL; the real driver error is the root cause.
+            log.warn("Product usage rollup failed for {}: {} (cause: {})", usageDate, e.getMessage(),
+                    NestedExceptionUtils.getMostSpecificCause(e).getMessage());
         }
         try {
             jdbcTemplate.update("""
@@ -108,7 +114,8 @@ public class ProductUsageRollupService {
                         WHERE s.tenant_id = sub.tenant_id AND s.user_id = sub.user_id
                         """, sqlDate, sqlDate);
         } catch (Exception e) {
-            log.warn("Product usage snapshot days_active update failed for {}: {}", usageDate, e.getMessage());
+            log.warn("Product usage snapshot days_active update failed for {}: {} (cause: {})", usageDate,
+                    e.getMessage(), NestedExceptionUtils.getMostSpecificCause(e).getMessage());
         }
     }
 
@@ -116,7 +123,7 @@ public class ProductUsageRollupService {
         if (!properties.isEnabled() || properties.getRetentionDays() <= 0) {
             return;
         }
-        Instant cutoff = Instant.now().minusSeconds(properties.getRetentionDays() * 86_400L);
+        Timestamp cutoff = Timestamp.from(Instant.now().minusSeconds(properties.getRetentionDays() * 86_400L));
         int deleted = jdbcTemplate.update(
                 "DELETE FROM product_events WHERE received_at < ?",
                 cutoff);
