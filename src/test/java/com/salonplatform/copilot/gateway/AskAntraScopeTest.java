@@ -95,7 +95,12 @@ class AskAntraScopeTest {
                 "Who comes late the most and how much sales do we lose because of it?",
                 "How am I tracking against my monthly target today?",
                 "Kaun sa employee roz late aata hai aur uska sales par kitna asar padta hai?",
-                "Is mahine ka target poora karne ke liye har branch ko roz kitna sales karna padega?");
+                "Is mahine ka target poora karne ke liye har branch ko roz kitna sales karna padega?",
+                // Service menu, staff service counts and price review
+                "What are the prices of our services at each branch and which categories do we have?",
+                "Which staff did how many hair spa services last month, and how many must each do to reach target?",
+                "We have not revised service prices in a year. Which services should we increase next month at each branch to reach the sales target?",
+                "What does the bridal package include and what is the saving?");
         for (String q : legit) {
             InboundDecision d = ask(q);
             assertThat(d.kind()).as("should be allowed: %s", q).isEqualTo(InboundDecision.Kind.ALLOW);

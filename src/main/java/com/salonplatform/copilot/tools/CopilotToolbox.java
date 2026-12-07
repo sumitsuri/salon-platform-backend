@@ -56,6 +56,7 @@ public class CopilotToolbox {
     private final com.salonplatform.copilot.insights.WorkforceInsightsService workforce;
     private final com.salonplatform.copilot.insights.TargetPlanService targetPlan;
     private final com.salonplatform.copilot.insights.BusinessInsightsService business;
+    private final com.salonplatform.copilot.insights.ServiceInsightsService serviceInsights;
     private final BranchRepository branches;
     private final ObjectMapper mapper;
 
@@ -238,6 +239,58 @@ public class CopilotToolbox {
                 args -> {
                     LocalDate[] r = range(args);
                     return business.leaveAndAdvances(r[0], r[1], branchIds(args));
+                }));
+
+        t.add(new CopilotTool("service_catalogue", "Checking the service menu",
+                "The service menu: every service with its category, duration, GST and price at each branch, when branch prices were last saved, "
+                        + "how many of it sold and its sales in a period, and the package plans with exactly what each contains and the saving. "
+                        + "Use it for any question about service prices, categories, what a package includes, or which services sell. "
+                        + "Name a category or a service to see just those. Default window is the last 3 months.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + ",\"category\":{\"type\":\"string\",\"description\":\"Part of a category name.\"},"
+                        + "\"serviceName\":{\"type\":\"string\",\"description\":\"Part of a service or package name.\"}"),
+                args -> {
+                    LocalDate end = args.hasNonNull("endDate") ? date(args, "endDate") : LocalDate.now(IST);
+                    LocalDate start = args.hasNonNull("startDate") ? date(args, "startDate") : end.withDayOfMonth(1).minusMonths(2);
+                    checkRange(start, end);
+                    return serviceInsights.catalogue(start, end, branchIds(args), text(args, "category"), text(args, "serviceName"));
+                }));
+
+        t.add(new CopilotTool("staff_service_counts", "Counting services per staff",
+                "How many of each service every staff member performed in a period and its price, and for people with a monthly sales target "
+                        + "how many of each service they would have to do every month to reach it. Use it to set service-count targets for "
+                        + "staff, to see who does most of a service, and for any question about the number of services a person does. "
+                        + "Default window is the last 3 months.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + "," + STAFF_PROP + ",\"category\":{\"type\":\"string\",\"description\":\"Part of a "
+                        + "category name.\"},\"serviceName\":{\"type\":\"string\",\"description\":\"Part of a service name.\"}"),
+                args -> {
+                    LocalDate end = args.hasNonNull("endDate") ? date(args, "endDate") : LocalDate.now(IST);
+                    LocalDate start = args.hasNonNull("startDate") ? date(args, "startDate") : end.withDayOfMonth(1).minusMonths(2);
+                    checkRange(start, end);
+                    return serviceInsights.staffServiceCounts(start, end, branchIds(args), text(args, "staffName"), text(args, "serviceName"),
+                            text(args, "category"));
+                }));
+
+        t.add(new CopilotTool("price_review", "Reviewing service prices",
+                "Which services at which branch could rise in price, and by how much, to close the gap between each branch's recent sales and "
+                        + "its monthly sales target: the current and suggested price of each service, how the number of customers is expected to "
+                        + "change, the extra sales per month, how it compares with the other branches' prices, and how sure that is under "
+                        + "different customer reactions. Use it for any question about raising, revising or setting prices. It only recommends; "
+                        + "it changes nothing.",
+                schema("\"month\":{\"type\":\"string\",\"description\":\"Any date in the month the new prices start, YYYY-MM-DD. Default: next month.\"},"
+                        + "\"historyEnd\":{\"type\":\"string\",\"description\":\"Last date of the sales history to use, YYYY-MM-DD. Default: the end of last month.\"},"
+                        + "\"lookbackMonths\":{\"type\":\"integer\",\"description\":\"Months of sales history (1 to 6). Default 3.\"},"
+                        + "\"customerReaction\":{\"type\":\"number\",\"description\":\"Share of a service's customers lost per 1% rise (0.1 to 2). Default 0.5.\"},"
+                        + "\"maxRisePercent\":{\"type\":\"number\",\"description\":\"Largest rise on any one service (3 to 30). Default 15.\"},"
+                        + "\"category\":{\"type\":\"string\",\"description\":\"Only review services in this category.\"},"
+                        + "\"serviceName\":{\"type\":\"string\",\"description\":\"Only review services matching this name.\"},"
+                        + BRANCH_PROP),
+                args -> {
+                    int lookback = args.hasNonNull("lookbackMonths") ? Math.max(1, Math.min(6, args.get("lookbackMonths").asInt())) : 3;
+                    double reaction = args.hasNonNull("customerReaction") ? Math.max(0.1, Math.min(2.0, args.get("customerReaction").asDouble())) : 0.5;
+                    double cap = args.hasNonNull("maxRisePercent") ? Math.max(3, Math.min(30, args.get("maxRisePercent").asDouble())) : 15;
+                    return serviceInsights.priceReview(args.hasNonNull("month") ? date(args, "month") : null,
+                            args.hasNonNull("historyEnd") ? date(args, "historyEnd") : null, lookback, reaction, cap, branchIds(args),
+                            text(args, "category"), text(args, "serviceName"));
                 }));
 
         t.add(new CopilotTool("busy_hours", "Checking busy hours",

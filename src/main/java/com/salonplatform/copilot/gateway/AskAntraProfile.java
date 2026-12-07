@@ -47,7 +47,7 @@ public class AskAntraProfile {
             "profit", "loss", "income", "expense", "margin", "discount", "offer", "coupon", "packag", "member", "invoice", "payment",
             "cash", "tax", "ticket", "averag", "rupee", "budget", "refund", "client", "guest", "walk", "visit", "retent", "repeat",
             "returning", "loyal", "campaign", "promo", "whatsapp", "employ", "attend", "salar", "incentiv", "commission", "target",
-            "roster", "overtim", "punctual", "tardi", "absent", "shift", "late", "busy", "peak", "quiet", "idle", "stretch", "weekday", "weekend", "festiv", "season", "servic", "treat", "hair",
+            "roster", "overtim", "punctual", "tardi", "absent", "shift", "late", "pric", "catalog", "categor", "busy", "peak", "quiet", "idle", "stretch", "weekday", "weekend", "festiv", "season", "servic", "treat", "hair",
             "facial", "massag", "colour", "color", "keratin", "bridal", "makeup", "nail", "wax", "pedicur", "manicur", "inventor",
             "stock", "product", "reorder", "vendor", "supplier", "consum", "restock", "forecast", "trend", "compar", "declin",
             "growth", "increas", "decreas", "report", "dashboard", "kpi", "insight", "business", "brand", "performanc", "review",
