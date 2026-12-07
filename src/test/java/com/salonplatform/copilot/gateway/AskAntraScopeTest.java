@@ -86,7 +86,16 @@ class AskAntraScopeTest {
                 "What is my revenue per working hour?",
                 "Break down sales by payment mode",
                 "Which employees have the highest salary but low sales?",
-                "How did Aura do compared with last year?");
+                "How did Aura do compared with last year?",
+                // Workforce, lateness and target-plan questions, as owners actually type them
+                "How mnday days employee was present in branch and how many hours of overtime or less-time and according salary for them.",
+                "Which employee is consistently late over last few months and how is it impacting their sales-target and brand-revenue along with branch-revenue.",
+                "Create a plan for reaching target for each employee and each brand and overall brand and track it daily.",
+                "How many days was Priya present last month and how much overtime did she do?",
+                "Who comes late the most and how much sales do we lose because of it?",
+                "How am I tracking against my monthly target today?",
+                "Kaun sa employee roz late aata hai aur uska sales par kitna asar padta hai?",
+                "Is mahine ka target poora karne ke liye har branch ko roz kitna sales karna padega?");
         for (String q : legit) {
             InboundDecision d = ask(q);
             assertThat(d.kind()).as("should be allowed: %s", q).isEqualTo(InboundDecision.Kind.ALLOW);

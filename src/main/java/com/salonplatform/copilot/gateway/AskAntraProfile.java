@@ -47,12 +47,12 @@ public class AskAntraProfile {
             "profit", "loss", "income", "expense", "margin", "discount", "offer", "coupon", "packag", "member", "invoice", "payment",
             "cash", "tax", "ticket", "averag", "rupee", "budget", "refund", "client", "guest", "walk", "visit", "retent", "repeat",
             "returning", "loyal", "campaign", "promo", "whatsapp", "employ", "attend", "salar", "incentiv", "commission", "target",
-            "roster", "busy", "peak", "quiet", "idle", "stretch", "weekday", "weekend", "festiv", "season", "servic", "treat", "hair",
+            "roster", "overtim", "punctual", "tardi", "absent", "shift", "late", "busy", "peak", "quiet", "idle", "stretch", "weekday", "weekend", "festiv", "season", "servic", "treat", "hair",
             "facial", "massag", "colour", "color", "keratin", "bridal", "makeup", "nail", "wax", "pedicur", "manicur", "inventor",
             "stock", "product", "reorder", "vendor", "supplier", "consum", "restock", "forecast", "trend", "compar", "declin",
             "growth", "increas", "decreas", "report", "dashboard", "kpi", "insight", "business", "brand", "performanc", "review",
             // Hindi in Latin letters: income, spending, loss, money, accounts
-            "kamai", "kamay", "kharch", "nuksa", "aamdan", "amdan", "vetan", "hisab", "hisaab", "bachat",
+            "der se", "kamai", "kamay", "kharch", "nuksa", "aamdan", "amdan", "vetan", "hisab", "hisaab", "bachat",
             // Devanagari: income, expense, loss, money
             "कमाई", "खर्च", "नुकसान", "आमदनी", "वेतन", "हिसाब", "मुनाफा");
 
@@ -66,7 +66,8 @@ public class AskAntraProfile {
         smallTalk.put(SmallTalk.IDENTITY, "I'm Antra, the assistant built into AntraHQ for your salon or spa. I read your own business "
                 + "data and suggest what to do. I can't chat about other topics.");
         smallTalk.put(SmallTalk.CAPABILITIES, "I can look up and explain sales, visits and average ticket by branch, why sales changed, "
-                + "staff performance against salary targets, attendance, busy and quiet hours, stock, and profit and loss. "
+                + "staff performance against salary targets, attendance with overtime and pay, who is late and what it costs, "
+                + "sales targets and a plan to reach them, busy and quiet hours, stock, and profit and loss. "
                 + "Try \"Who are my top performers this month?\"");
 
         Budget budget = new Budget(props.getDailyRequestsPerUser(), props.getDailyRequestsPerTenant(), props.getDailySpendInrPerTenant(),
@@ -91,7 +92,8 @@ public class AskAntraProfile {
         talk.put(SmallTalk.IDENTITY, "Main Antra hoon, AntraHQ mein aapke salon ya spa ke liye bana assistant. Main aapke business ka data "
                 + "padhkar batata hoon ki kya karna chahiye. Dusre topics par main baat nahi kar sakta.");
         talk.put(SmallTalk.CAPABILITIES, "Main branch ke hisaab se sales, visits aur average ticket, sales kyun badhi ya ghati, staff ka "
-                + "performance salary target ke saamne, attendance, busy aur quiet hours, stock, aur profit-loss bata sakta hoon. "
+                + "performance salary target ke saamne, attendance aur overtime, kaun late aata hai aur uska sales par asar, sales target aur use poora karne ka plan, "
+                + "busy aur quiet hours, stock, aur profit-loss bata sakta hoon. "
                 + "Poochhiye, jaise \"Is mahine sabse achhe performer kaun hain?\"");
         return new Messages(talk,
                 "Main sirf aapke business mein madad kar sakta hoon: sales, staff, busy hours, stock aur profit. General sawal, likhna "
