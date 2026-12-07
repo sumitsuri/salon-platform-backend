@@ -34,7 +34,11 @@ public class ProductUsageRollupService {
         }
     }
 
-    public void rollupDay(LocalDate usageDate) {
+    /**
+     * Each table is rebuilt with DELETE-then-INSERT, so concurrent runs for the same day (ingest flush, hourly job and
+     * startup bootstraps all call this) collide on the primary keys. Serialise within the JVM; prod is a single instance.
+     */
+    public synchronized void rollupDay(LocalDate usageDate) {
         // The PostgreSQL JDBC driver cannot bind java.time.Instant via setObject (SQLState 07006, which Spring
         // surfaces as a misleading "bad SQL grammar"), so bind java.sql.Timestamp like the rest of the codebase.
         Timestamp from = Timestamp.from(usageDate.atStartOfDay(ZoneOffset.UTC).toInstant());

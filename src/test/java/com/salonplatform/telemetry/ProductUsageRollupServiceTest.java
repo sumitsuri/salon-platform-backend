@@ -93,6 +93,39 @@ class ProductUsageRollupServiceTest {
         assertTrue(a[0] instanceof Timestamp, "cutoff must be a java.sql.Timestamp, was " + a[0].getClass());
     }
 
+    /**
+     * Prod showed "duplicate key value violates unique constraint usage_daily_tenant_pkey": rollupDay is DELETE-then-INSERT,
+     * and the ingest flush, hourly job and startup bootstraps call it concurrently for the same dates.
+     */
+    @Test
+    void concurrentRollupDaysNeverOverlap() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger inside = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger maxInside = new java.util.concurrent.atomic.AtomicInteger();
+        JdbcTemplate template = mock(JdbcTemplate.class, inv -> {
+            if ("update".equals(inv.getMethod().getName()) && ((String) inv.getArguments()[0]).startsWith("DELETE FROM usage_daily_tenant ")) {
+                int now = inside.incrementAndGet();
+                maxInside.accumulateAndGet(now, Math::max);
+                Thread.sleep(30); // widen the race window
+                inside.decrementAndGet();
+            }
+            return 0;
+        });
+        ProductTelemetryProperties props = new ProductTelemetryProperties();
+        ProductUsageRollupService svc = new ProductUsageRollupService(props, template, mock(ProductTelemetrySchemaPatch.class));
+
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            futures.add(pool.submit(() -> svc.rollupDay(LocalDate.of(2026, 9, 9))));
+        }
+        for (var f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertEquals(1, maxInside.get(), "two rollupDay executions overlapped");
+    }
+
     private static int indexOfSql(RecordingJdbc jdbc, String fragment) {
         for (int i = 0; i < jdbc.sql.size(); i++) {
             if (jdbc.sql.get(i).contains(fragment)) {
