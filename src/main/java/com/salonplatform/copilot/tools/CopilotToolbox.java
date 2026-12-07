@@ -42,6 +42,9 @@ public class CopilotToolbox {
     private static final String BRANCH_PROP = """
             "branchIds":{"type":"array","items":{"type":"string"},"description":"Branch ids from list_branches. Omit for all branches."}""";
 
+    private static final String STAFF_PROP = """
+            "staffName":{"type":"string","description":"Part of one person's name to look at only them (for example 'priya'). Omit for everyone."}""";
+
     private final AnalyticsService analytics;
     private final AttendanceAnalyticsService attendance;
     private final InventoryAnalyticsService inventory;
@@ -50,6 +53,10 @@ public class CopilotToolbox {
     private final DemandInsightsService demand;
     private final com.salonplatform.forecast.SalesForecastService salesForecast;
     private final com.salonplatform.forecast.StockReadinessService stockReadiness;
+    private final com.salonplatform.copilot.insights.WorkforceInsightsService workforce;
+    private final com.salonplatform.copilot.insights.TargetPlanService targetPlan;
+    private final com.salonplatform.copilot.insights.BusinessInsightsService business;
+    private final com.salonplatform.copilot.insights.ServiceInsightsService serviceInsights;
     private final BranchRepository branches;
     private final ObjectMapper mapper;
 
@@ -123,6 +130,167 @@ public class CopilotToolbox {
                 args -> {
                     LocalDate[] r = range(args);
                     return attendanceSummary(attendance.getDashboard(r[0], r[1], branchIds(args)));
+                }));
+
+        t.add(new CopilotTool("staff_attendance_pay", "Checking attendance, overtime and pay",
+                "Per person for a period: days present, days on leave, hours worked, overtime hours and less-time hours against the "
+                        + "branch's opening hours, late arrivals, and the salary for the period with the estimated value of overtime and less "
+                        + "time and any penalties. Use it for any question about days present, working hours, overtime, less time or what "
+                        + "someone should be paid for their attendance. Days with a check-in but no check-out are counted and reported, never "
+                        + "guessed. Pass staffName for one person to also get their day-by-day check-in and check-out times.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + "," + STAFF_PROP),
+                args -> {
+                    LocalDate[] r = range(args);
+                    return workforce.attendanceAndPay(r[0], r[1], branchIds(args), text(args, "staffName"));
+                }));
+
+        t.add(new CopilotTool("late_arrivals_impact", "Checking who is late and what it costs",
+                "Who arrives late, how often and for how long, month by month, whether it is a habit, and what their late days cost in sales: "
+                        + "their sales on late days against their on-time days and against colleagues at the same branch, as an estimated amount "
+                        + "lost and as a share of their own sales, their monthly target, the branch's sales and the brand's sales. Use it for "
+                        + "any question about lateness or punctuality and its effect on targets or revenue. Default window is the last 6 months.",
+                schema(RANGE_PROPS + ",\"months\":{\"type\":\"integer\",\"description\":\"Look back this many whole months from endDate (1 to 12). Used when startDate is omitted. Default 6.\"},"
+                        + BRANCH_PROP + "," + STAFF_PROP),
+                args -> {
+                    LocalDate end = args.hasNonNull("endDate") ? date(args, "endDate") : LocalDate.now(IST);
+                    LocalDate start;
+                    if (args.hasNonNull("startDate")) {
+                        start = date(args, "startDate");
+                    } else {
+                        int months = args.hasNonNull("months") ? Math.max(1, Math.min(12, args.get("months").asInt())) : 6;
+                        start = end.withDayOfMonth(1).minusMonths(months - 1L);
+                    }
+                    checkRange(start, end);
+                    return workforce.punctualityImpact(start, end, branchIds(args), text(args, "staffName"));
+                }));
+
+        t.add(new CopilotTool("target_plan", "Building the target plan",
+                "The month's sales target for every person, branch and the whole brand: sales so far, whether each is ahead or behind, what "
+                        + "each still needs per day (people: per working day, from their attendance and approved leave), whether that looks "
+                        + "realistic, the projected month end, suggested sales for each branch for the next 7 days, and a day-by-day tracker "
+                        + "against the plan. Use it to make a plan to reach targets and to track progress against them (call it again on any "
+                        + "day for the updated plan). Uses the targets set on each staff member and branch.",
+                schema("\"month\":{\"type\":\"string\",\"description\":\"Any date in the month, YYYY-MM-DD. Default: this month.\"},"
+                        + "\"asOf\":{\"type\":\"string\",\"description\":\"Track progress up to this date, YYYY-MM-DD. Default: today.\"},"
+                        + BRANCH_PROP + "," + STAFF_PROP),
+                args -> targetPlan.plan(args.hasNonNull("month") ? date(args, "month") : null,
+                        args.hasNonNull("asOf") ? date(args, "asOf") : null, branchIds(args), text(args, "staffName"))));
+
+        t.add(new CopilotTool("customer_insights", "Checking customers",
+                "Customers for a period: how many were new and how many returning (by branch), the repeat rate, sales from new customers, "
+                        + "the customers who used to visit and have not been back for 60 days or more (grouped, with the biggest ones named by first "
+                        + "name and last four phone digits) and the top spenders. Use it for retention, repeat rate, lapsed or lost customers and top "
+                        + "customers. Birthdays are not stored.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + ",\"lapsedAfterDays\":{\"type\":\"integer\",\"description\":\"Days without a visit "
+                        + "before a customer counts as lapsed (14 to 180). Default 60.\"}"),
+                args -> {
+                    LocalDate[] r = range(args);
+                    int lapsed = args.hasNonNull("lapsedAfterDays") ? Math.max(14, Math.min(180, args.get("lapsedAfterDays").asInt())) : 60;
+                    return business.customers(r[0], r[1], branchIds(args), lapsed);
+                }));
+
+        t.add(new CopilotTool("bookings_overview", "Checking bookings",
+                "Bookings for a period per branch: total, completed, cancelled and the cancellation rate, and how many came online versus at the "
+                        + "branch. There is no separate no-show status.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP),
+                args -> {
+                    LocalDate[] r = range(args);
+                    return business.bookings(r[0], r[1], branchIds(args));
+                }));
+
+        t.add(new CopilotTool("memberships_and_packages", "Checking memberships and packages",
+                "Memberships and service packages: how many were sold in a period and the revenue (by plan), how many are active, which are about "
+                        + "to expire, and the unused package credit customers hold.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + ",\"expiringWithinDays\":{\"type\":\"integer\",\"description\":\"Look this many "
+                        + "days past endDate for expiries (1 to 120). Default 30.\"}"),
+                args -> {
+                    LocalDate[] r = range(args);
+                    int days = args.hasNonNull("expiringWithinDays") ? Math.max(1, Math.min(120, args.get("expiringWithinDays").asInt())) : 30;
+                    return business.memberships(r[0], r[1], branchIds(args), days);
+                }));
+
+        t.add(new CopilotTool("payments_and_discounts", "Checking payments and discounts",
+                "Money received by payment mode (cash, UPI, card) and discounts given (offers and coupons, membership, and by hand at billing), "
+                        + "for each branch and the whole brand, for a period.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP),
+                args -> {
+                    LocalDate[] r = range(args);
+                    return business.paymentsAndDiscounts(r[0], r[1], branchIds(args));
+                }));
+
+        t.add(new CopilotTool("offers_performance", "Checking offers and coupons",
+                "Which offers and coupons were used in a period: bills, revenue, discount given and average bill, and the average bill with an "
+                        + "offer or coupon against without. Marketing messages are not linked to bills, so campaign revenue is not available.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP),
+                args -> {
+                    LocalDate[] r = range(args);
+                    return business.offers(r[0], r[1], branchIds(args));
+                }));
+
+        t.add(new CopilotTool("branch_reputation", "Checking Google ratings",
+                "Each branch's Google rating, review count, low-rating reviews, estimated search rank and how complete its Google profile is.",
+                "{\"type\":\"object\",\"properties\":{}}",
+                args -> business.reputation()));
+
+        t.add(new CopilotTool("leave_and_advances", "Checking leave and salary advances",
+                "Leave requests waiting for a decision, who took the most approved leave in a period, and salary advances: requests waiting, "
+                        + "and how much is still to be recovered from salaries, by person.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP),
+                args -> {
+                    LocalDate[] r = range(args);
+                    return business.leaveAndAdvances(r[0], r[1], branchIds(args));
+                }));
+
+        t.add(new CopilotTool("service_catalogue", "Checking the service menu",
+                "The service menu: every service with its category, duration, GST and price at each branch, when branch prices were last saved, "
+                        + "how many of it sold and its sales in a period, and the package plans with exactly what each contains and the saving. "
+                        + "Use it for any question about service prices, categories, what a package includes, or which services sell. "
+                        + "Name a category or a service to see just those. Default window is the last 3 months.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + ",\"category\":{\"type\":\"string\",\"description\":\"Part of a category name.\"},"
+                        + "\"serviceName\":{\"type\":\"string\",\"description\":\"Part of a service or package name.\"}"),
+                args -> {
+                    LocalDate end = args.hasNonNull("endDate") ? date(args, "endDate") : LocalDate.now(IST);
+                    LocalDate start = args.hasNonNull("startDate") ? date(args, "startDate") : end.withDayOfMonth(1).minusMonths(2);
+                    checkRange(start, end);
+                    return serviceInsights.catalogue(start, end, branchIds(args), text(args, "category"), text(args, "serviceName"));
+                }));
+
+        t.add(new CopilotTool("staff_service_counts", "Counting services per staff",
+                "How many of each service every staff member performed in a period and its price, and for people with a monthly sales target "
+                        + "how many of each service they would have to do every month to reach it. Use it to set service-count targets for "
+                        + "staff, to see who does most of a service, and for any question about the number of services a person does. "
+                        + "Default window is the last 3 months.",
+                schema(RANGE_PROPS + "," + BRANCH_PROP + "," + STAFF_PROP + ",\"category\":{\"type\":\"string\",\"description\":\"Part of a "
+                        + "category name.\"},\"serviceName\":{\"type\":\"string\",\"description\":\"Part of a service name.\"}"),
+                args -> {
+                    LocalDate end = args.hasNonNull("endDate") ? date(args, "endDate") : LocalDate.now(IST);
+                    LocalDate start = args.hasNonNull("startDate") ? date(args, "startDate") : end.withDayOfMonth(1).minusMonths(2);
+                    checkRange(start, end);
+                    return serviceInsights.staffServiceCounts(start, end, branchIds(args), text(args, "staffName"), text(args, "serviceName"),
+                            text(args, "category"));
+                }));
+
+        t.add(new CopilotTool("price_review", "Reviewing service prices",
+                "Which services at which branch could rise in price, and by how much, to close the gap between each branch's recent sales and "
+                        + "its monthly sales target: the current and suggested price of each service, how the number of customers is expected to "
+                        + "change, the extra sales per month, how it compares with the other branches' prices, and how sure that is under "
+                        + "different customer reactions. Use it for any question about raising, revising or setting prices. It only recommends; "
+                        + "it changes nothing.",
+                schema("\"month\":{\"type\":\"string\",\"description\":\"Any date in the month the new prices start, YYYY-MM-DD. Default: next month.\"},"
+                        + "\"historyEnd\":{\"type\":\"string\",\"description\":\"Last date of the sales history to use, YYYY-MM-DD. Default: the end of last month.\"},"
+                        + "\"lookbackMonths\":{\"type\":\"integer\",\"description\":\"Months of sales history (1 to 6). Default 3.\"},"
+                        + "\"customerReaction\":{\"type\":\"number\",\"description\":\"Share of a service's customers lost per 1% rise (0.1 to 2). Default 0.5.\"},"
+                        + "\"maxRisePercent\":{\"type\":\"number\",\"description\":\"Largest rise on any one service (3 to 30). Default 15.\"},"
+                        + "\"category\":{\"type\":\"string\",\"description\":\"Only review services in this category.\"},"
+                        + "\"serviceName\":{\"type\":\"string\",\"description\":\"Only review services matching this name.\"},"
+                        + BRANCH_PROP),
+                args -> {
+                    int lookback = args.hasNonNull("lookbackMonths") ? Math.max(1, Math.min(6, args.get("lookbackMonths").asInt())) : 3;
+                    double reaction = args.hasNonNull("customerReaction") ? Math.max(0.1, Math.min(2.0, args.get("customerReaction").asDouble())) : 0.5;
+                    double cap = args.hasNonNull("maxRisePercent") ? Math.max(3, Math.min(30, args.get("maxRisePercent").asDouble())) : 15;
+                    return serviceInsights.priceReview(args.hasNonNull("month") ? date(args, "month") : null,
+                            args.hasNonNull("historyEnd") ? date(args, "historyEnd") : null, lookback, reaction, cap, branchIds(args),
+                            text(args, "category"), text(args, "serviceName"));
                 }));
 
         t.add(new CopilotTool("busy_hours", "Checking busy hours",
@@ -353,6 +521,10 @@ public class CopilotToolbox {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) {
             throw new IllegalArgumentException("Periods are limited to " + MAX_DAYS + " days; ask for a shorter one.");
         }
+    }
+
+    static String text(JsonNode args, String field) {
+        return args.hasNonNull(field) && !args.get(field).asText().isBlank() ? args.get(field).asText().trim() : null;
     }
 
     static LocalDate date(JsonNode args, String field) {
