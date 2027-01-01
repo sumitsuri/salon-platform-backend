@@ -35,6 +35,9 @@ public class CopilotController {
     private final ObjectMapper mapper;
     private final com.salonplatform.speech.SpeechService speech;
 
+    /** How often a quiet stream sends a keep-alive. CloudFront drops a response after 120 s of silence. */
+    long heartbeatMillis = 15_000;
+
     @GetMapping("/status")
     public ApiResponse<Map<String, Object>> status() {
         Map<String, Object> out = new LinkedHashMap<>(service.status());
@@ -58,8 +61,7 @@ public class CopilotController {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("X-Accel-Buffering", "no"); // keep nginx from holding the stream back
-        SseWriter sse = new SseWriter(response.getOutputStream());
-        try {
+        try (SseWriter sse = new SseWriter(response.getOutputStream(), heartbeatMillis)) {
             if (prepared.refused()) {
                 service.streamRefusal(prepared, sse);
             } else {
@@ -88,11 +90,42 @@ public class CopilotController {
         }
     }
 
-    private final class SseWriter implements CopilotService.Events {
+    private final class SseWriter implements CopilotService.Events, AutoCloseable {
         private final OutputStream out;
+        private final long heartbeatMillis;
+        private boolean closed;
 
-        SseWriter(OutputStream out) {
+        SseWriter(OutputStream out, long heartbeatMillis) {
             this.out = out;
+            this.heartbeatMillis = heartbeatMillis;
+            Thread.ofPlatform().daemon().name("assistant-heartbeat").start(this::heartbeat);
+        }
+
+        /**
+         * Sends an SSE comment, which clients ignore, at a fixed interval. Waiting releases the lock, so events are never
+         * held up, and the thread is never interrupted, because that could close the connection in the middle of a write.
+         */
+        private synchronized void heartbeat() {
+            try {
+                while (!closed) {
+                    wait(heartbeatMillis);
+                    if (!closed) {
+                        out.write(": keep-alive\n\n".getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    }
+                }
+            } catch (IOException e) {
+                log.debug("assistant client disconnected"); // the next event reports it to the answering thread
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        /** After this returns, nothing more is written: the container may reuse the response for another request. */
+        @Override
+        public synchronized void close() {
+            closed = true;
+            notifyAll();
         }
 
         @Override
