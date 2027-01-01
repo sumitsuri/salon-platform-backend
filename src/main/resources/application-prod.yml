@@ -135,3 +135,10 @@ app:
       - varthur-menu-v1
       - varthur-menu-v2
       - varthur-menu-v3
+
+# The API docs list every endpoint, so they are off in prod. They stay on locally at /swagger-ui.html.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
