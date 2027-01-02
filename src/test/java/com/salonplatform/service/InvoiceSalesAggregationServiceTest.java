@@ -21,6 +21,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,7 +52,7 @@ class InvoiceSalesAggregationServiceTest {
         when(bookingRepository.findAllById(anyList())).thenReturn(List.of(booking));
         when(promoResolutionService.resolveForBooking(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(GstCalculationService.PromoContext.empty());
-        when(servicePackageService.applyValueCreditToPreview(any(), anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(servicePackageService.applyValueCreditToPreview(any(), anyList(), eq(false))).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private BookingLineItem line(String name, UUID staff, String price) {

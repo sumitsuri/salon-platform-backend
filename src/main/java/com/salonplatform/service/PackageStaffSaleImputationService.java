@@ -1,10 +1,13 @@
 package com.salonplatform.service;
 
 import com.salonplatform.domain.entity.BookingLineItem;
+import com.salonplatform.domain.entity.BranchService;
+import com.salonplatform.domain.entity.CustomerPackageEntitlement;
 import com.salonplatform.domain.entity.CustomerPackageSubscription;
 import com.salonplatform.domain.entity.ServicePackagePlan;
 import com.salonplatform.domain.enums.PackagePlanType;
 import com.salonplatform.domain.repository.BranchServiceRepository;
+import com.salonplatform.domain.repository.CustomerPackageEntitlementRepository;
 import com.salonplatform.domain.repository.CustomerPackageSubscriptionRepository;
 import com.salonplatform.domain.repository.ServicePackagePlanRepository;
 import com.salonplatform.dto.billing.BillLinePreview;
@@ -13,9 +16,12 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 
 /**
- * Imputes staff sale value for services redeemed from prepaid packages (not the package sale itself).
+ * Staff sale value of a service redeemed from a prepaid package: its share of what the guest actually paid
+ * for the package (not the list price, and not the package sale itself). A ₹6,000 package of five ₹1,800
+ * massages credits ₹1,200 per massage. Package prices are collected as-is, so GST is never added on top.
  */
 @Service
 @RequiredArgsConstructor
@@ -25,9 +31,11 @@ public class PackageStaffSaleImputationService {
     private static final RoundingMode ROUND = RoundingMode.HALF_UP;
 
     private final CustomerPackageSubscriptionRepository subscriptionRepository;
+    private final CustomerPackageEntitlementRepository entitlementRepository;
     private final ServicePackagePlanRepository planRepository;
     private final BranchServiceRepository branchServiceRepository;
 
+    /** {@code listAmount} is the undiscounted catalog value; {@code finalAmount} is what staff are credited. */
     public record ImputedLineAmounts(BigDecimal listAmount, BigDecimal finalAmount) {}
 
     /**
@@ -43,27 +51,53 @@ public class PackageStaffSaleImputationService {
             return null;
         }
         ServicePackagePlan plan = planRepository.findById(sub.getPlanId()).orElse(null);
-        PackagePlanType planType = effectivePlanType(sub, plan);
 
-        int qty = line.getQuantity() != null && line.getQuantity() > 0 ? line.getQuantity() : 1;
-        BigDecimal branchList = resolveBranchListPrice(line);
-        BigDecimal catalogPreTax = branchList.multiply(BigDecimal.valueOf(qty)).setScale(SCALE, ROUND);
-        BigDecimal factor = packageSaleDiscountFactor(sub, plan);
+        BigDecimal qty = BigDecimal.valueOf(line.getQuantity() != null && line.getQuantity() > 0 ? line.getQuantity() : 1);
+        BigDecimal listAmount = resolveBranchListPrice(line).multiply(qty).setScale(SCALE, ROUND);
 
-        BigDecimal consumptionBase;
-        if (planType == PackagePlanType.VALUE_CREDIT) {
-            if (preview != null && preview.getLineTotal() != null
-                    && preview.getLineTotal().compareTo(BigDecimal.ZERO) > 0) {
-                consumptionBase = preview.getLineTotal();
-            } else {
-                consumptionBase = grossWithGst(catalogPreTax, line.getGstRate());
-            }
-        } else {
-            consumptionBase = grossWithGst(catalogPreTax, line.getGstRate());
+        if (effectivePlanType(sub, plan) == PackagePlanType.VALUE_CREDIT) {
+            // The line total is what the redemption drew from the credit balance.
+            BigDecimal creditUsed = preview != null && preview.getLineTotal() != null
+                    && preview.getLineTotal().signum() > 0 ? preview.getLineTotal() : listAmount;
+            return new ImputedLineAmounts(listAmount,
+                    creditUsed.multiply(packageSaleDiscountFactor(sub, plan)).setScale(SCALE, ROUND));
         }
 
-        BigDecimal finalAmount = consumptionBase.multiply(factor).setScale(SCALE, ROUND);
-        return new ImputedLineAmounts(catalogPreTax, finalAmount);
+        BigDecimal share = bundleShare(sub, line, qty);
+        if (share == null) {
+            // Service no longer matches the package contents: fall back to the package's overall discount.
+            share = listAmount.multiply(packageSaleDiscountFactor(sub, plan)).setScale(SCALE, ROUND);
+        }
+        return new ImputedLineAmounts(listAmount, share);
+    }
+
+    /**
+     * Splits the amount paid across everything the guest bought, weighted by list price. Uses the contents saved
+     * at purchase, so the shares always add up to the amount paid even if the plan or prices change later.
+     */
+    private BigDecimal bundleShare(CustomerPackageSubscription sub, BookingLineItem line, BigDecimal qty) {
+        List<CustomerPackageEntitlement> items =
+                entitlementRepository.findBySubscriptionIdOrderByServiceNameAsc(sub.getId());
+        BigDecimal totalWeight = BigDecimal.ZERO;
+        BigDecimal unitWeight = null;
+        for (CustomerPackageEntitlement item : items) {
+            BigDecimal weight = items.size() == 1 ? BigDecimal.ONE
+                    : branchServiceRepository.findByBranchIdAndServiceId(sub.getBranchId(), item.getServiceId())
+                            .map(BranchService::getPrice)
+                            .orElse(BigDecimal.ZERO);
+            totalWeight = totalWeight.add(weight.multiply(BigDecimal.valueOf(item.getQuantityTotal())));
+            if (item.getServiceId().equals(line.getServiceId())) {
+                unitWeight = weight;
+            }
+        }
+        if (unitWeight == null || totalWeight.signum() <= 0) {
+            return null;
+        }
+        return amountPaid(sub).multiply(unitWeight).multiply(qty).divide(totalWeight, SCALE, ROUND);
+    }
+
+    private static BigDecimal amountPaid(CustomerPackageSubscription sub) {
+        return sub.getAmountPaid() != null ? sub.getAmountPaid().max(BigDecimal.ZERO) : BigDecimal.ZERO;
     }
 
     /**
@@ -72,10 +106,7 @@ public class PackageStaffSaleImputationService {
     public static BigDecimal packageSaleDiscountFactor(
             CustomerPackageSubscription sub,
             ServicePackagePlan plan) {
-        BigDecimal paid = sub.getAmountPaid() != null ? sub.getAmountPaid() : BigDecimal.ZERO;
-        if (paid.compareTo(BigDecimal.ZERO) <= 0) {
-            return BigDecimal.ONE;
-        }
+        BigDecimal paid = amountPaid(sub);
         BigDecimal reference;
         if (effectivePlanType(sub, plan) == PackagePlanType.VALUE_CREDIT) {
             reference = sub.getCreditTotal() != null ? sub.getCreditTotal() : BigDecimal.ZERO;
@@ -91,18 +122,6 @@ public class PackageStaffSaleImputationService {
             return BigDecimal.ONE;
         }
         return paid.divide(reference, 6, ROUND).min(BigDecimal.ONE);
-    }
-
-    static BigDecimal grossWithGst(BigDecimal preTax, BigDecimal gstRatePercent) {
-        if (preTax == null) {
-            preTax = BigDecimal.ZERO;
-        }
-        if (gstRatePercent == null || gstRatePercent.compareTo(BigDecimal.ZERO) <= 0) {
-            return preTax.setScale(SCALE, ROUND);
-        }
-        BigDecimal rate = gstRatePercent.divide(BigDecimal.valueOf(100), 6, ROUND);
-        BigDecimal tax = preTax.multiply(rate).setScale(SCALE, ROUND);
-        return preTax.add(tax).setScale(SCALE, ROUND);
     }
 
     static PackagePlanType effectivePlanType(CustomerPackageSubscription sub, ServicePackagePlan plan) {
