@@ -255,7 +255,8 @@ public class InvoiceSalesAggregationService {
             promo = GstCalculationService.PromoContext.empty();
         }
         BillPreviewResponse bill = gstCalculationService.calculate(booking, lines, promo);
-        return servicePackageService.applyValueCreditToPreview(bill, lines);
+        // false: a credit package that has since expired must not block reporting on past redemptions.
+        return servicePackageService.applyValueCreditToPreview(bill, lines, false);
     }
 
     public static final class StaffLineAggregate {
