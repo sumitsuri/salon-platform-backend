@@ -7,6 +7,7 @@ import com.salonplatform.domain.entity.Invoice;
 import com.salonplatform.domain.entity.Payment;
 import com.salonplatform.domain.entity.PaymentSplit;
 import com.salonplatform.domain.enums.BookingStatus;
+import com.salonplatform.domain.enums.PaymentMode;
 import com.salonplatform.domain.enums.ScratchCardStatus;
 import com.salonplatform.domain.repository.BookingLineItemRepository;
 import com.salonplatform.domain.repository.BookingRepository;
@@ -17,14 +18,18 @@ import com.salonplatform.domain.repository.PaymentSplitRepository;
 import com.salonplatform.domain.repository.ScratchCardRepository;
 import com.salonplatform.dto.billing.BillPreviewResponse;
 import com.salonplatform.dto.invoice.AdminUpdateBillRequest;
+import com.salonplatform.dto.invoice.BillEditPreviewResponse;
 import com.salonplatform.dto.invoice.InvoiceDetailResponse;
+import com.salonplatform.dto.payment.PaymentSplitRequest;
 import com.salonplatform.exception.BadRequestException;
 import com.salonplatform.exception.ResourceNotFoundException;
 import com.salonplatform.security.SecurityUtils;
 import com.salonplatform.util.InvoiceBillUtils;
+import com.salonplatform.util.PaymentSplitRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -52,37 +57,16 @@ public class InvoiceAdminService {
 
     @Transactional
     public InvoiceDetailResponse updateBill(UUID bookingId, AdminUpdateBillRequest request) {
-        SecurityUtils.assertBrandAdminOrAbove();
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
-        SecurityUtils.assertBranchAccess(booking.getBranchId());
-        if (booking.getStatus() != BookingStatus.COMPLETED) {
-            throw new BadRequestException("error.invoice.onlyCompleted");
-        }
-        Invoice invoice = invoiceRepository.findByBookingIdAndDeletedAtIsNull(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
-
-        List<BookingLineItem> existingLines = lineItemRepository.findByBookingId(bookingId);
-        BillPreviewResponse priorBill = billPreviewFor(booking, existingLines);
-
-        servicePackageService.reverseRedemptionsAfterPayment(booking, existingLines, priorBill);
-
-        if (request.getLines() != null) {
-            bookingService.adminReplaceLinesForInvoiceEdit(bookingId, request.getLines());
-        }
+        Booking booking = requireCompletedBooking(bookingId);
+        Invoice invoice = requireInvoice(bookingId);
+        replaceLines(booking, invoice, request);
 
         List<BookingLineItem> newLines = lineItemRepository.findByBookingId(bookingId);
-        if (newLines.isEmpty()
-                && feeAmount(invoice.getMembershipFeeAmount()).compareTo(BigDecimal.ZERO) <= 0
-                && feeAmount(invoice.getPackageFeeAmount()).compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("error.booking.servicesRequired");
-        }
-
         syncInvoiceFromBooking(booking, invoice, newLines);
+        syncPayment(booking, invoice.getGrandTotal(), request.getSplits());
 
-        List<BookingLineItem> linesAfter = lineItemRepository.findByBookingId(bookingId);
-        BillPreviewResponse newBill = billPreviewFor(booking, linesAfter);
-        servicePackageService.applyRedemptionsAfterPayment(booking, linesAfter, newBill);
+        BillPreviewResponse newBill = billPreviewFor(booking, newLines);
+        servicePackageService.applyRedemptionsAfterPayment(booking, newLines, newBill);
 
         auditService.log(
                 "ADMIN_UPDATE_BILL",
@@ -97,6 +81,57 @@ public class InvoiceAdminService {
         }
 
         return toDetail(invoiceRepository.findById(invoice.getId()).orElseThrow());
+    }
+
+    /** Runs the edit to get its exact total, then rolls it back: nothing is saved. */
+    @Transactional
+    public BillEditPreviewResponse previewBillUpdate(UUID bookingId, AdminUpdateBillRequest request) {
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        Booking booking = requireCompletedBooking(bookingId);
+        Invoice invoice = requireInvoice(bookingId);
+        replaceLines(booking, invoice, request);
+        syncInvoiceFromBooking(booking, invoice, lineItemRepository.findByBookingId(bookingId));
+
+        List<PaymentSplitRequest> splits = paymentRepository.findByBookingId(bookingId).stream()
+                .findFirst()
+                .filter(payment -> payment.getMode() == PaymentMode.SPLIT)
+                .map(payment -> paymentSplitRepository.findByPaymentId(payment.getId()).stream()
+                        .map(s -> new PaymentSplitRequest(s.getMode(), s.getAmount(), s.getReference()))
+                        .toList())
+                .orElse(null);
+        return new BillEditPreviewResponse(invoice.getGrandTotal(), splits);
+    }
+
+    private Booking requireCompletedBooking(UUID bookingId) {
+        SecurityUtils.assertBrandAdminOrAbove();
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        SecurityUtils.assertBranchAccess(booking.getBranchId());
+        if (booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new BadRequestException("error.invoice.onlyCompleted");
+        }
+        return booking;
+    }
+
+    private Invoice requireInvoice(UUID bookingId) {
+        return invoiceRepository.findByBookingIdAndDeletedAtIsNull(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
+    }
+
+    /** Gives back package sessions or credit used by the old lines, then swaps in the requested lines. */
+    private void replaceLines(Booking booking, Invoice invoice, AdminUpdateBillRequest request) {
+        List<BookingLineItem> existingLines = lineItemRepository.findByBookingId(booking.getId());
+        servicePackageService.reverseRedemptionsAfterPayment(
+                booking, existingLines, billPreviewFor(booking, existingLines));
+
+        if (request.getLines() != null) {
+            bookingService.adminReplaceLinesForInvoiceEdit(booking.getId(), request.getLines());
+        }
+        if (lineItemRepository.findByBookingId(booking.getId()).isEmpty()
+                && feeAmount(invoice.getMembershipFeeAmount()).compareTo(BigDecimal.ZERO) <= 0
+                && feeAmount(invoice.getPackageFeeAmount()).compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("error.booking.servicesRequired");
+        }
     }
 
     @Transactional
@@ -116,6 +151,7 @@ public class InvoiceAdminService {
         servicePackageService.reverseRedemptionsAfterPayment(booking, lines, priorBill);
 
         syncInvoiceFromBooking(booking, invoice, lines);
+        syncPayment(booking, invoice.getGrandTotal(), null);
 
         BillPreviewResponse newBill = billPreviewFor(booking, lines);
         servicePackageService.applyRedemptionsAfterPayment(booking, lines, newBill);
@@ -231,13 +267,6 @@ public class InvoiceAdminService {
         invoice.setPdfStoredAt(null);
         invoiceRepository.save(invoice);
 
-        List<Payment> payments = paymentRepository.findByBookingId(booking.getId());
-        if (!payments.isEmpty()) {
-            Payment payment = payments.get(0);
-            payment.setAmount(grandTotal);
-            paymentRepository.save(payment);
-        }
-
         Customer customer = customerRepository.findById(booking.getCustomerId()).orElseThrow();
         BigDecimal delta = grandTotal.subtract(oldGrand);
         if (delta.compareTo(BigDecimal.ZERO) != 0) {
@@ -249,6 +278,38 @@ public class InvoiceAdminService {
         booking.setMembershipDiscountAmount(bill.getMembershipDiscountAmount());
         booking.setPromoDiscountAmount(bill.getPromoDiscountAmount());
         bookingRepository.save(booking);
+    }
+
+    /**
+     * Brings the recorded payment in line with the new total. A split bill needs its new amounts per method from
+     * the person editing: only they know how the difference was collected or refunded.
+     */
+    private void syncPayment(Booking booking, BigDecimal grandTotal, List<PaymentSplitRequest> newSplits) {
+        List<Payment> payments = paymentRepository.findByBookingId(booking.getId());
+        if (payments.isEmpty()) {
+            return;
+        }
+        Payment payment = payments.get(0);
+        if (payment.getMode() == PaymentMode.SPLIT) {
+            List<PaymentSplit> current = paymentSplitRepository.findByPaymentId(payment.getId());
+            if (newSplits != null) {
+                PaymentSplitRules.assertAddsUpTo(newSplits, grandTotal);
+                paymentSplitRepository.deleteAll(current);
+                newSplits.forEach(s -> paymentSplitRepository.save(PaymentSplit.builder()
+                        .paymentId(payment.getId())
+                        .mode(s.getMode())
+                        .amount(s.getAmount())
+                        .reference(s.getReference())
+                        .build()));
+            } else {
+                BigDecimal sum = current.stream().map(PaymentSplit::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (!PaymentSplitRules.matches(sum, grandTotal)) {
+                    throw new BadRequestException("error.invoice.splitReentryRequired");
+                }
+            }
+        }
+        payment.setAmount(grandTotal);
+        paymentRepository.save(payment);
     }
 
     private BillPreviewResponse billPreviewFor(Booking booking, List<BookingLineItem> lines) {

@@ -17,6 +17,7 @@ import com.salonplatform.dto.booking.SetPendingPackagePlanRequest;
 import com.salonplatform.dto.booking.UpdateBookingLinesRequest;
 import com.salonplatform.dto.common.PageResponse;
 import com.salonplatform.dto.invoice.AdminUpdateBillRequest;
+import com.salonplatform.dto.invoice.BillEditPreviewResponse;
 import com.salonplatform.dto.invoice.InvoiceDetailResponse;
 import com.salonplatform.dto.payment.RecordPaymentRequest;
 import com.salonplatform.service.BookingService;
@@ -197,5 +198,12 @@ public class BookingController {
     public ApiResponse<InvoiceDetailResponse> adminUpdateBill(
             @PathVariable UUID id, @Valid @RequestBody AdminUpdateBillRequest request) {
         return ApiResponse.ok(invoiceAdminService.updateBill(id, request));
+    }
+
+    /** Total this edit would give, without saving it. */
+    @PostMapping("/{id}/admin/bill/preview")
+    public ApiResponse<BillEditPreviewResponse> previewAdminBillUpdate(
+            @PathVariable UUID id, @Valid @RequestBody AdminUpdateBillRequest request) {
+        return ApiResponse.ok(invoiceAdminService.previewBillUpdate(id, request));
     }
 }
