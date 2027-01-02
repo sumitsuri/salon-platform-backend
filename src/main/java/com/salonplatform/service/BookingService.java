@@ -17,6 +17,7 @@ import com.salonplatform.security.SecurityUtils;
 import com.salonplatform.security.UserPrincipal;
 import com.salonplatform.util.InvoiceBillUtils;
 import com.salonplatform.util.PageUtils;
+import com.salonplatform.util.PaymentSplitRules;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -919,6 +920,9 @@ public class BookingService {
 
         if (request.getAmount().compareTo(grandTotal) != 0) {
             throw new BadRequestException("error.booking.paymentMismatch");
+        }
+        if (request.getMode() == PaymentMode.SPLIT) {
+            PaymentSplitRules.assertAddsUpTo(request.getSplits(), grandTotal);
         }
 
         Branch branch = branchRepository.findById(booking.getBranchId()).orElseThrow();
