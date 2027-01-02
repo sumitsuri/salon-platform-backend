@@ -1,11 +1,14 @@
 package com.salonplatform.controller;
 
+import com.salonplatform.domain.enums.BookingDateBasis;
 import com.salonplatform.domain.enums.BookingStatus;
+import com.salonplatform.domain.enums.PaymentMode;
 import com.salonplatform.dto.ApiResponse;
 import com.salonplatform.dto.billing.BillPreviewResponse;
 import com.salonplatform.dto.booking.ApplyBillDiscountRequest;
 import com.salonplatform.dto.booking.ApplyPromoRequest;
 import com.salonplatform.dto.booking.BookingListFilter;
+import com.salonplatform.dto.booking.BookingPaymentTotalResponse;
 import com.salonplatform.dto.booking.BookingResponse;
 import com.salonplatform.dto.booking.CreateBookingRequest;
 import com.salonplatform.dto.booking.RescheduleBookingRequest;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -50,12 +54,15 @@ public class BookingController {
     @GetMapping
     public ApiResponse<PageResponse<BookingResponse>> list(
             @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) List<UUID> branchIds,
             @RequestParam(required = false) UUID customerId,
             @RequestParam(required = false) String customer,
             @RequestParam(required = false) String branch,
             @RequestParam(required = false) String service,
             @RequestParam(required = false) String stylist,
             @RequestParam(required = false) BookingStatus status,
+            @RequestParam(required = false) PaymentMode paymentMethod,
+            @RequestParam(defaultValue = "VISIT") BookingDateBasis dateBasis,
             @RequestParam(required = false) BigDecimal minAmount,
             @RequestParam(required = false) BigDecimal maxAmount,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
@@ -64,12 +71,15 @@ public class BookingController {
             @RequestParam(defaultValue = "20") int size) {
         BookingListFilter filter = BookingListFilter.builder()
                 .branchId(branchId)
+                .branchIds(branchIds)
                 .customerId(customerId)
                 .customer(customer)
                 .branch(branch)
                 .service(service)
                 .stylist(stylist)
                 .status(status)
+                .paymentMethod(paymentMethod)
+                .dateBasis(dateBasis)
                 .minAmount(minAmount)
                 .maxAmount(maxAmount)
                 .dateFrom(dateFrom)
@@ -78,6 +88,42 @@ public class BookingController {
                 .size(size)
                 .build();
         return ApiResponse.ok(bookingService.listPaged(filter));
+    }
+
+    /** Total received by one payment method over all bookings matching the same filters as the list. */
+    @GetMapping("/payment-total")
+    public ApiResponse<BookingPaymentTotalResponse> paymentTotal(
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) List<UUID> branchIds,
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) String customer,
+            @RequestParam(required = false) String branch,
+            @RequestParam(required = false) String service,
+            @RequestParam(required = false) String stylist,
+            @RequestParam(required = false) BookingStatus status,
+            @RequestParam(required = false) PaymentMode paymentMethod,
+            @RequestParam(defaultValue = "VISIT") BookingDateBasis dateBasis,
+            @RequestParam(required = false) BigDecimal minAmount,
+            @RequestParam(required = false) BigDecimal maxAmount,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo) {
+        BookingListFilter filter = BookingListFilter.builder()
+                .branchId(branchId)
+                .branchIds(branchIds)
+                .customerId(customerId)
+                .customer(customer)
+                .branch(branch)
+                .service(service)
+                .stylist(stylist)
+                .status(status)
+                .paymentMethod(paymentMethod)
+                .dateBasis(dateBasis)
+                .minAmount(minAmount)
+                .maxAmount(maxAmount)
+                .dateFrom(dateFrom)
+                .dateTo(dateTo)
+                .build();
+        return ApiResponse.ok(bookingService.paymentTotal(filter));
     }
 
     @GetMapping("/{id}/bill-preview")

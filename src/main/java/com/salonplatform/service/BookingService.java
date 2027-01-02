@@ -17,6 +17,11 @@ import com.salonplatform.security.SecurityUtils;
 import com.salonplatform.security.UserPrincipal;
 import com.salonplatform.util.InvoiceBillUtils;
 import com.salonplatform.util.PageUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -67,6 +72,7 @@ public class BookingService {
     private final ServicePackageService servicePackageService;
     private final InvoicePdfService invoicePdfService;
     private final com.salonplatform.reviews.domain.port.ReviewInvitationPort reviewInvitationPort;
+    private final EntityManager entityManager;
 
     @Transactional
     public BookingResponse create(CreateBookingRequest request) {
@@ -519,12 +525,7 @@ public class BookingService {
 
     public PageResponse<BookingResponse> listPaged(BookingListFilter filter) {
         UUID tenantId = SecurityUtils.requireTenantId();
-
-        if (filter.getBranchId() != null) {
-            SecurityUtils.assertBranchAccess(filter.getBranchId());
-        } else {
-            SecurityUtils.assertBrandAdminOrAbove();
-        }
+        assertListAccess(filter);
 
         int size = PageUtils.normalizeSize(filter.getSize());
         int page = PageUtils.normalizePage(filter.getPage());
@@ -547,6 +548,68 @@ public class BookingService {
                 .totalElements(result.getTotalElements())
                 .totalPages(result.getTotalPages())
                 .build();
+    }
+
+    /**
+     * Money received by {@code filter.paymentMethod} over every booking the same filter lists, so the list can show
+     * the figure it has to reconcile with. Split bills count only the part paid by that method, as in Payment Mix.
+     */
+    @Transactional(readOnly = true)
+    public BookingPaymentTotalResponse paymentTotal(BookingListFilter filter) {
+        UUID tenantId = SecurityUtils.requireTenantId();
+        assertListAccess(filter);
+        PaymentMode method = filter.getPaymentMethod();
+        if (method == null) {
+            throw new BadRequestException("error.booking.paymentMethodRequired");
+        }
+        BigDecimal total = sumPayments(tenantId, filter, false);
+        if (method != PaymentMode.SPLIT) {
+            total = total.add(sumPayments(tenantId, filter, true));
+        }
+        return new BookingPaymentTotalResponse(method, total.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private BigDecimal sumPayments(UUID tenantId, BookingListFilter filter, boolean fromSplits) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<BigDecimal> query = cb.createQuery(BigDecimal.class);
+        Root<Booking> booking = query.from(Booking.class);
+        Root<Payment> payment = query.from(Payment.class);
+        List<Predicate> where = new ArrayList<>();
+        where.add(cb.equal(payment.get("bookingId"), booking.get("id")));
+        where.add(BookingSpecifications.paymentInScope(payment, cb, tenantId, filter));
+        where.add(BookingSpecifications.bookingsOnly(tenantId, filter).toPredicate(booking, query, cb));
+        if (fromSplits) {
+            Root<PaymentSplit> split = query.from(PaymentSplit.class);
+            where.add(cb.equal(payment.get("mode"), PaymentMode.SPLIT));
+            where.add(cb.equal(split.get("paymentId"), payment.get("id")));
+            where.add(cb.equal(split.get("mode"), filter.getPaymentMethod()));
+            query.select(cb.sum(split.<BigDecimal>get("amount")));
+        } else {
+            where.add(cb.equal(payment.get("mode"), filter.getPaymentMethod()));
+            query.select(cb.sum(payment.<BigDecimal>get("amount")));
+        }
+        query.where(where.toArray(Predicate[]::new));
+        BigDecimal sum = entityManager.createQuery(query).getSingleResult();
+        return sum != null ? sum : BigDecimal.ZERO;
+    }
+
+    private static void assertListAccess(BookingListFilter filter) {
+        if (filter.getBranchId() != null) {
+            SecurityUtils.assertBranchAccess(filter.getBranchId());
+        } else {
+            SecurityUtils.assertBrandAdminOrAbove();
+        }
+    }
+
+    private Map<UUID, List<BookingPaymentResponse>> paymentsByBooking(List<UUID> bookingIds) {
+        return paymentRepository.findMethodRowsByBookingIdIn(bookingIds).stream()
+                .filter(row -> row.amount().signum() != 0)
+                .collect(Collectors.groupingBy(
+                        BookingPaymentRow::bookingId,
+                        Collectors.mapping(
+                                row -> new BookingPaymentResponse(
+                                        row.method(), row.amount(), row.reference(), row.paidAt()),
+                                Collectors.toList())));
     }
 
     /** Fast path for tables — batch-load relations; skip live GST recompute on every row. */
@@ -577,6 +640,7 @@ public class BookingService {
         Map<UUID, Invoice> invoiceByBooking = invoiceRepository.findByBookingIdIn(bookingIds).stream()
                 .filter(inv -> inv.getDeletedAt() == null)
                 .collect(Collectors.toMap(Invoice::getBookingId, inv -> inv, (a, b) -> a));
+        Map<UUID, List<BookingPaymentResponse>> paymentsByBooking = paymentsByBooking(bookingIds);
 
         return bookings.stream()
                 .map(b -> toListResponse(
@@ -585,7 +649,8 @@ public class BookingService {
                         customerMap.get(b.getCustomerId()),
                         linesByBooking.getOrDefault(b.getId(), List.of()),
                         staffNames,
-                        invoiceByBooking.get(b.getId())))
+                        invoiceByBooking.get(b.getId()),
+                        paymentsByBooking.getOrDefault(b.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 
@@ -595,7 +660,8 @@ public class BookingService {
             Customer customer,
             List<BookingLineItem> lines,
             Map<UUID, String> staffNames,
-            Invoice invoice) {
+            Invoice invoice,
+            List<BookingPaymentResponse> payments) {
         List<BookingLineResponse> lineResponses = lines.stream()
                 .map(line -> BookingLineResponse.builder()
                         .id(line.getId())
@@ -656,6 +722,7 @@ public class BookingService {
                 .completedAt(booking.getCompletedAt())
                 .actualDurationMinutes(booking.getActualDurationMinutes())
                 .invoiceId(invoice != null ? invoice.getId() : null)
+                .payments(payments)
                 .build();
     }
 
@@ -1127,6 +1194,7 @@ public class BookingService {
                 .completedAt(booking.getCompletedAt())
                 .actualDurationMinutes(booking.getActualDurationMinutes())
                 .invoiceId(invoiceId)
+                .payments(paymentsByBooking(List.of(booking.getId())).getOrDefault(booking.getId(), List.of()))
                 .build();
     }
 
