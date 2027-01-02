@@ -34,6 +34,8 @@ public class BookingResponse {
     private UUID pendingMembershipSoldByStaffId;
     private String notes;
     private BillPreviewResponse billPreview;
+    /** How the bill was paid, one entry per method; empty until payment is recorded. */
+    private List<BookingPaymentResponse> payments;
     private Instant createdAt;
     private Instant serviceStartedAt;
     private Instant estimatedEndAt;
