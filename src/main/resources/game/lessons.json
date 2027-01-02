@@ -1,0 +1,402 @@
+[
+  {
+    "key": "dry_scalp",
+    "sells": "clear dose|dandruff",
+    "content": {
+      "en": {
+        "title": "Flaky scalp: offer a clear dose",
+        "what": "An anti-dandruff dose is a quick add-on applied to the scalp during a wash. It helps clear loose flakes.",
+        "who": "Customers with visible flakes, or who say their scalp itches or feels oily.",
+        "how": "Look at the scalp under good light while you wash or cut. Tell the customer quietly what you see, then offer the dose.",
+        "careful": "Don't apply it on cuts, sores or a red, painful scalp. Suggest a doctor instead. Don't promise a cure.",
+        "say": "I can see some flakes on your scalp. Shall I add an anti-dandruff dose with your wash today?",
+        "quiz": [
+          {
+            "q": "When is the best time to check the scalp?",
+            "options": [
+              "While washing or cutting",
+              "After the customer pays",
+              "Only if they complain"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "The scalp is red and painful. What do you do?",
+            "options": [
+              "Apply a double dose",
+              "Don't apply it, and suggest a doctor",
+              "Say nothing"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "What should you never say?",
+            "options": [
+              "I can see some flakes",
+              "This will cure dandruff forever",
+              "Shall I add it today?"
+            ],
+            "answer": 1
+          }
+        ]
+      },
+      "hi": {
+        "title": "रूसी दिखे तो क्लियर डोज़ बताएँ",
+        "what": "एंटी-डैंड्रफ डोज़ एक छोटा ऐड-ऑन है, जो हेयर वॉश के समय स्कैल्प पर लगता है। यह ढीली रूसी साफ़ करने में मदद करता है।",
+        "who": "जिनके बालों में रूसी दिखती है, या जो खुजली या ऑयली स्कैल्प की बात करते हैं।",
+        "how": "वॉश या कट के समय अच्छी रोशनी में स्कैल्प देखें। ग्राहक को धीरे से बताएँ कि क्या दिखा, फिर डोज़ का सुझाव दें।",
+        "careful": "कटे, घाव वाले या लाल और दर्द वाले स्कैल्प पर न लगाएँ। डॉक्टर को दिखाने की सलाह दें। पूरी तरह ठीक होने का वादा न करें।",
+        "say": "आपके स्कैल्प में थोड़ी रूसी दिख रही है। आज वॉश के साथ एंटी-डैंड्रफ डोज़ लगा दूँ?",
+        "quiz": [
+          {
+            "q": "स्कैल्प देखने का सबसे अच्छा समय कौन सा है?",
+            "options": [
+              "वॉश या कट करते समय",
+              "पैसे देने के बाद",
+              "सिर्फ़ शिकायत करने पर"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "स्कैल्प लाल है और दर्द है। क्या करेंगे?",
+            "options": [
+              "दो डोज़ लगाएँगे",
+              "नहीं लगाएँगे और डॉक्टर की सलाह देंगे",
+              "कुछ नहीं कहेंगे"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "क्या कभी नहीं कहना चाहिए?",
+            "options": [
+              "थोड़ी रूसी दिख रही है",
+              "इससे रूसी हमेशा के लिए ठीक हो जाएगी",
+              "आज लगा दूँ?"
+            ],
+            "answer": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "d_tan",
+    "sells": "tan\\b",
+    "content": {
+      "en": {
+        "title": "D-Tan: fresh look in one visit",
+        "what": "D-Tan helps reduce the look of sun tan on skin. Face and neck, and arms, are the most common areas.",
+        "who": "Customers who ride a bike, work outdoors, or have an event coming up.",
+        "how": "Compare the tanned area with skin that stays covered, and let the customer see it in the mirror. Offer one area first.",
+        "careful": "Do a patch test first. Don't apply on broken, burnt or freshly waxed skin. Results differ from person to person.",
+        "say": "Your face looks a little tanned compared to your neck. Would you like a D-Tan today?",
+        "quiz": [
+          {
+            "q": "Who is a good person to ask?",
+            "options": [
+              "Someone who rides a bike daily",
+              "Only brides",
+              "Nobody, wait to be asked"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "What comes before D-Tan?",
+            "options": [
+              "A patch test",
+              "Waxing the same area",
+              "Nothing"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "The skin is sunburnt. What do you do?",
+            "options": [
+              "Apply it gently",
+              "Wait, and don't apply today",
+              "Leave it on for less time"
+            ],
+            "answer": 1
+          }
+        ]
+      },
+      "hi": {
+        "title": "डी-टैन: एक ही विज़िट में फ्रेश लुक",
+        "what": "डी-टैन धूप से हुए कालेपन को कम दिखाने में मदद करता है। चेहरा-गर्दन और हाथ पर सबसे ज़्यादा होता है।",
+        "who": "जो बाइक चलाते हैं, बाहर काम करते हैं, या जिनका कोई फंक्शन आने वाला है।",
+        "how": "टैन वाली त्वचा की तुलना ढकी रहने वाली त्वचा से करें और शीशे में दिखाएँ। पहले एक ही हिस्से का सुझाव दें।",
+        "careful": "पहले पैच टेस्ट करें। कटी, जली या अभी वैक्स की गई त्वचा पर न लगाएँ। नतीजा हर व्यक्ति में अलग होता है।",
+        "say": "गर्दन के मुकाबले चेहरे पर थोड़ा टैन दिख रहा है। आज डी-टैन कर दें?",
+        "quiz": [
+          {
+            "q": "किससे पूछना अच्छा रहेगा?",
+            "options": [
+              "जो रोज़ बाइक चलाते हैं",
+              "सिर्फ़ दुल्हन से",
+              "किसी से नहीं"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "डी-टैन से पहले क्या करेंगे?",
+            "options": [
+              "पैच टेस्ट",
+              "उसी जगह वैक्स",
+              "कुछ नहीं"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "त्वचा धूप से जली है। क्या करेंगे?",
+            "options": [
+              "धीरे से लगाएँगे",
+              "आज नहीं लगाएँगे, रुकेंगे",
+              "कम समय रखेंगे"
+            ],
+            "answer": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "head_massage",
+    "sells": "massage",
+    "content": {
+      "en": {
+        "title": "Head massage: the easiest yes",
+        "what": "A relaxing oil massage for the head, neck and shoulders.",
+        "who": "Customers who look tired, work long hours at a desk, or aren't in a hurry.",
+        "how": "Offer it before the haircut, while they are still deciding. Say how long it takes and the price.",
+        "careful": "Ask about neck pain, injury or recent surgery first. Keep the pressure light and ask if it is comfortable.",
+        "say": "You look tired today. Would you like a head massage before the haircut?",
+        "quiz": [
+          {
+            "q": "When should you offer it?",
+            "options": [
+              "Before the haircut",
+              "After billing",
+              "Never on weekdays"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "What do you tell the customer?",
+            "options": [
+              "Only the name",
+              "The time and the price",
+              "That everyone must take it"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "They had a neck injury. What do you do?",
+            "options": [
+              "Press harder",
+              "Don't massage the neck",
+              "Do it quickly"
+            ],
+            "answer": 1
+          }
+        ]
+      },
+      "hi": {
+        "title": "हेड मसाज: सबसे आसान हाँ",
+        "what": "सिर, गर्दन और कंधों के लिए आराम देने वाली तेल मालिश।",
+        "who": "जो थके हुए दिखते हैं, देर तक डेस्क पर काम करते हैं, या जल्दी में नहीं हैं।",
+        "how": "हेयरकट से पहले ही पूछें। समय और कीमत दोनों बताएँ।",
+        "careful": "पहले गर्दन के दर्द, चोट या हाल की सर्जरी के बारे में पूछें। दबाव हल्का रखें और पूछते रहें कि आराम है या नहीं।",
+        "say": "आज आप थके हुए लग रहे हैं। हेयरकट से पहले हेड मसाज कर दूँ?",
+        "quiz": [
+          {
+            "q": "कब पूछना चाहिए?",
+            "options": [
+              "हेयरकट से पहले",
+              "बिल के बाद",
+              "वीकडे पर कभी नहीं"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "ग्राहक को क्या बताएँगे?",
+            "options": [
+              "सिर्फ़ नाम",
+              "समय और कीमत",
+              "कि सबको लेना ही है"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "गर्दन में चोट लगी थी। क्या करेंगे?",
+            "options": [
+              "ज़ोर से दबाएँगे",
+              "गर्दन की मालिश नहीं करेंगे",
+              "जल्दी कर देंगे"
+            ],
+            "answer": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "hair_spa",
+    "sells": "hair spa",
+    "content": {
+      "en": {
+        "title": "Hair spa: for dry and rough hair",
+        "what": "A conditioning treatment with massage and steam that leaves hair softer and easier to manage.",
+        "who": "Hair that feels rough, tangles easily, or has been coloured or straightened.",
+        "how": "Let the customer feel the dry ends. Ask how often they colour or use heat. Suggest the spa that suits that hair.",
+        "careful": "Ask about allergies. Don't promise it will repair split ends. Those need a trim.",
+        "say": "Your ends feel dry. A hair spa today will make them softer. Shall I show you the options?",
+        "quiz": [
+          {
+            "q": "What is a good sign to offer a spa?",
+            "options": [
+              "Rough, dry ends",
+              "Very short shaved hair",
+              "The customer is late"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "What do split ends need?",
+            "options": [
+              "More oil",
+              "A trim",
+              "Nothing"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "What should you ask first?",
+            "options": [
+              "About allergies",
+              "Their salary",
+              "Nothing"
+            ],
+            "answer": 0
+          }
+        ]
+      },
+      "hi": {
+        "title": "हेयर स्पा: रूखे बालों के लिए",
+        "what": "मसाज और स्टीम वाला कंडीशनिंग ट्रीटमेंट, जिससे बाल मुलायम होते हैं और आसानी से सँभलते हैं।",
+        "who": "जिनके बाल रूखे हैं, जल्दी उलझते हैं, या जिन्होंने कलर या स्ट्रेटनिंग कराई है।",
+        "how": "ग्राहक को रूखे सिरे छूकर देखने दें। पूछें कि कलर या हीट कितनी बार इस्तेमाल करते हैं। बालों के हिसाब से स्पा बताएँ।",
+        "careful": "एलर्जी के बारे में पूछें। दोमुँहे बाल ठीक होने का वादा न करें। उनके लिए ट्रिम चाहिए।",
+        "say": "आपके बालों के सिरे रूखे लग रहे हैं। आज हेयर स्पा से मुलायम हो जाएँगे। ऑप्शन दिखाऊँ?",
+        "quiz": [
+          {
+            "q": "स्पा का सुझाव देने का अच्छा संकेत क्या है?",
+            "options": [
+              "रूखे सिरे",
+              "बहुत छोटे शेव किए बाल",
+              "ग्राहक जल्दी में है"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "दोमुँहे बालों को क्या चाहिए?",
+            "options": [
+              "ज़्यादा तेल",
+              "ट्रिम",
+              "कुछ नहीं"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "पहले क्या पूछेंगे?",
+            "options": [
+              "एलर्जी के बारे में",
+              "उनकी सैलरी",
+              "कुछ नहीं"
+            ],
+            "answer": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "root_touch_up",
+    "sells": "root|touch",
+    "content": {
+      "en": {
+        "title": "Root touch-up: bring them back in time",
+        "what": "Colour only on the new growth near the roots, so the full colour looks fresh again.",
+        "who": "Customers who coloured before and now show grey or a different shade at the roots.",
+        "how": "Check the parting. Ask when they last coloured. If it isn't needed today, suggest a date to come back.",
+        "careful": "Always do a skin patch test 48 hours before colour. If they have reacted to colour before, don't apply it.",
+        "say": "Your roots have started to show. Shall we plan a touch-up this week? I'll do a quick patch test today.",
+        "quiz": [
+          {
+            "q": "Where do you look?",
+            "options": [
+              "At the parting",
+              "At the ends",
+              "At the eyebrows"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "When is the patch test done?",
+            "options": [
+              "After colouring",
+              "48 hours before",
+              "Not needed"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "They reacted to colour before. What do you do?",
+            "options": [
+              "Use less colour",
+              "Don't apply it",
+              "Apply and watch"
+            ],
+            "answer": 1
+          }
+        ]
+      },
+      "hi": {
+        "title": "रूट टच-अप: सही समय पर वापस बुलाएँ",
+        "what": "सिर्फ़ जड़ों के पास उगे नए बालों पर कलर, जिससे पूरा कलर फिर से फ्रेश दिखे।",
+        "who": "जिन्होंने पहले कलर कराया है और अब जड़ों में सफ़ेद या अलग रंग दिख रहा है।",
+        "how": "माँग के पास देखें। पूछें कि पिछली बार कलर कब कराया था। आज ज़रूरत न हो तो अगली तारीख़ बताएँ।",
+        "careful": "कलर से 48 घंटे पहले हमेशा पैच टेस्ट करें। पहले कलर से एलर्जी हुई हो तो न लगाएँ।",
+        "say": "जड़ों में रंग दिखने लगा है। इस हफ़्ते टच-अप रख लें? आज छोटा सा पैच टेस्ट हो जाएगा।",
+        "quiz": [
+          {
+            "q": "कहाँ देखेंगे?",
+            "options": [
+              "माँग के पास",
+              "सिरों पर",
+              "भौंहों पर"
+            ],
+            "answer": 0
+          },
+          {
+            "q": "पैच टेस्ट कब होता है?",
+            "options": [
+              "कलर के बाद",
+              "48 घंटे पहले",
+              "ज़रूरत नहीं"
+            ],
+            "answer": 1
+          },
+          {
+            "q": "पहले कलर से एलर्जी हुई थी। क्या करेंगे?",
+            "options": [
+              "कम कलर लगाएँगे",
+              "नहीं लगाएँगे",
+              "लगाकर देखेंगे"
+            ],
+            "answer": 1
+          }
+        ]
+      }
+    }
+  }
+]
