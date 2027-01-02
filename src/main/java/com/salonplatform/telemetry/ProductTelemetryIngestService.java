@@ -3,6 +3,7 @@ package com.salonplatform.telemetry;
 import com.salonplatform.config.ProductTelemetryProperties;
 import com.salonplatform.domain.enums.UserRole;
 import com.salonplatform.security.UserPrincipal;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,9 +45,13 @@ public class ProductTelemetryIngestService {
     private final AtomicBoolean running = new AtomicBoolean(true);
     private BlockingQueue<StoredEvent> queue;
 
+    /** Created before any request is served, so events from the first seconds after a restart wait here. */
+    @PostConstruct
+    void createQueue() {
+        queue = new ArrayBlockingQueue<>(Math.max(1_000, properties.getQueueCapacity()));
+    }
+
     public void startFlusher() {
-        int capacity = Math.max(1_000, properties.getQueueCapacity());
-        queue = new ArrayBlockingQueue<>(capacity);
         Thread flusher = new Thread(this::flushLoop, "product-telemetry-flusher");
         flusher.setDaemon(true);
         flusher.start();
@@ -74,47 +79,32 @@ public class ProductTelemetryIngestService {
         }
     }
 
+    /**
+     * Sign-in and sign-out only queue their event. Storing it here would rebuild the day's usage tables for every brand
+     * inside the sign-in's own transaction, and people signing in together would deadlock and be refused.
+     */
     public void recordLoginSucceeded(UserPrincipal user, String portal) {
         String resolved = resolvePortal(user, portal);
-        storeNow(user, "login_succeeded", resolved, resolved + ".login", "/api/v1/auth/login", "POST");
+        record(user, "login_succeeded", resolved, resolved + ".login", "/api/v1/auth/login", "POST");
     }
 
     public void recordLogout(UserPrincipal user) {
         String resolved = resolvePortal(user, null);
-        storeNow(user, "logout", resolved, resolved + ".logout", "/api/v1/auth/logout", "POST");
+        record(user, "logout", resolved, resolved + ".logout", "/api/v1/auth/logout", "POST");
     }
 
     /** Post-login product work (billing, attendance, and the rest). Queued so the request is not blocked. */
     public void recordActivity(UserPrincipal user, String portal, String featureKey, String route, String httpMethod) {
-        if (!properties.isEnabled() || user == null || user.getTenantId() == null || featureKey == null) {
-            return;
+        if (featureKey != null) {
+            record(user, "feature_used", portal, featureKey, route, httpMethod);
         }
-        StoredEvent event = serverEvent(user, "feature_used", portal, featureKey, route, httpMethod);
-        if (queue == null) {
-            storeExisting(event);
-            return;
-        }
-        enqueue(event);
     }
 
-    private void storeNow(UserPrincipal user, String eventName, String portal, String featureKey, String route, String httpMethod) {
+    private void record(UserPrincipal user, String eventName, String portal, String featureKey, String route, String httpMethod) {
         if (!properties.isEnabled() || user == null || user.getTenantId() == null) {
             return;
         }
-        storeExisting(serverEvent(user, eventName, portal, featureKey, route, httpMethod));
-    }
-
-    private void storeExisting(StoredEvent event) {
-        if (!persistEventBatch(List.of(event))) {
-            enqueue(event);
-            return;
-        }
-        try {
-            upsertSnapshots(List.of(event));
-        } catch (Exception e) {
-            log.warn("Product telemetry snapshot upsert failed for {}: {}", event.eventName(), e.getMessage());
-        }
-        rollupAffectedDays(List.of(event));
+        enqueue(serverEvent(user, eventName, portal, featureKey, route, httpMethod));
     }
 
     private StoredEvent serverEvent(
