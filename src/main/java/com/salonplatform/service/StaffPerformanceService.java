@@ -1,10 +1,8 @@
 package com.salonplatform.service;
 
-import com.salonplatform.domain.entity.BookingLineItem;
 import com.salonplatform.domain.entity.Branch;
 import com.salonplatform.domain.entity.Invoice;
 import com.salonplatform.domain.entity.Staff;
-import com.salonplatform.domain.repository.BookingLineItemRepository;
 import com.salonplatform.domain.repository.BranchRepository;
 import com.salonplatform.domain.repository.InvoiceRepository;
 import com.salonplatform.domain.repository.StaffRepository;
@@ -33,7 +31,6 @@ public class StaffPerformanceService {
     private final StaffRepository staffRepository;
     private final BranchRepository branchRepository;
     private final InvoiceRepository invoiceRepository;
-    private final BookingLineItemRepository lineItemRepository;
     private final InvoiceSalesAggregationService invoiceSalesAggregationService;
 
     @Transactional(readOnly = true)
@@ -162,7 +159,8 @@ public class StaffPerformanceService {
             invoices = invoices.stream().filter(i -> branchSet.contains(i.getBranchId())).collect(Collectors.toList());
         }
 
-        Map<UUID, Map<LocalDate, BigDecimal>> dailySalesByStaff = aggregateDailySalesByStaff(invoices);
+        Map<UUID, Map<LocalDate, BigDecimal>> dailySalesByStaff =
+                invoiceSalesAggregationService.aggregateDailyFinalByStaff(invoices, ZONE);
 
         List<LocalDate> dates = new ArrayList<>();
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
@@ -238,23 +236,6 @@ public class StaffPerformanceService {
     private static InvoiceSalesAggregationService.StaffLineAggregate emptyStaffAggregate() {
         return new InvoiceSalesAggregationService.StaffLineAggregate(
                 BigDecimal.ZERO, BigDecimal.ZERO, 0);
-    }
-
-    private Map<UUID, Map<LocalDate, BigDecimal>> aggregateDailySalesByStaff(List<Invoice> invoices) {
-        List<UUID> bookingIds = invoices.stream().map(Invoice::getBookingId).distinct().collect(Collectors.toList());
-        Map<UUID, List<BookingLineItem>> linesByBooking = lineItemRepository.findByBookingIdIn(bookingIds).stream()
-                .collect(Collectors.groupingBy(BookingLineItem::getBookingId));
-
-        Map<UUID, Map<LocalDate, BigDecimal>> result = new HashMap<>();
-        for (Invoice inv : invoices) {
-            LocalDate day = inv.getIssuedAt().atZone(ZONE).toLocalDate();
-            List<BookingLineItem> lines = linesByBooking.getOrDefault(inv.getBookingId(), List.of());
-            for (BookingLineItem line : lines) {
-                result.computeIfAbsent(line.getStaffId(), k -> new HashMap<>())
-                        .merge(day, line.getUnitPrice(), BigDecimal::add);
-            }
-        }
-        return result;
     }
 
     private BigDecimal changePctFromSeries(List<BigDecimal> values) {

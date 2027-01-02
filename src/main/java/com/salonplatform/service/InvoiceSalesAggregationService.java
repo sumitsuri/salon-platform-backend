@@ -4,7 +4,9 @@ import com.salonplatform.domain.entity.Booking;
 import com.salonplatform.domain.entity.BookingLineItem;
 import com.salonplatform.domain.entity.Invoice;
 import com.salonplatform.domain.repository.BookingLineItemRepository;
+import com.salonplatform.domain.enums.MembershipStatus;
 import com.salonplatform.domain.repository.BookingRepository;
+import com.salonplatform.domain.repository.MembershipSubscriptionRepository;
 import com.salonplatform.dto.billing.BillLinePreview;
 import com.salonplatform.dto.billing.BillPreviewResponse;
 import com.salonplatform.exception.BadRequestException;
@@ -20,10 +22,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,8 +41,11 @@ public class InvoiceSalesAggregationService {
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceSalesAggregationService.class);
 
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+
     private final BookingLineItemRepository lineItemRepository;
     private final BookingRepository bookingRepository;
+    private final MembershipSubscriptionRepository membershipSubscriptionRepository;
     private final GstCalculationService gstCalculationService;
     private final PromoResolutionService promoResolutionService;
     private final ServicePackageService servicePackageService;
@@ -53,15 +61,39 @@ public class InvoiceSalesAggregationService {
      * actual service-sales performance.
      */
     public Map<UUID, StaffLineAggregate> aggregateByStaff(List<Invoice> invoices) {
+        Map<UUID, BookingLineAggregate> byStaff = new HashMap<>();
+        forEachStaffLine(invoices, (invoice, line, listAmount, finalAmount, qty) ->
+                byStaff.computeIfAbsent(line.getStaffId(), k -> new BookingLineAggregate())
+                        .add(listAmount, finalAmount, qty));
+        Map<UUID, StaffLineAggregate> result = new HashMap<>();
+        byStaff.forEach((staffId, acc) -> result.put(staffId, acc.toStaffAggregate()));
+        return result;
+    }
+
+    /** Final sales per staff member per invoice day; the days add up to {@link #aggregateByStaff}. */
+    public Map<UUID, Map<LocalDate, BigDecimal>> aggregateDailyFinalByStaff(List<Invoice> invoices, ZoneId zone) {
+        Map<UUID, Map<LocalDate, BigDecimal>> result = new HashMap<>();
+        forEachStaffLine(invoices, (invoice, line, listAmount, finalAmount, qty) ->
+                result.computeIfAbsent(line.getStaffId(), k -> new HashMap<>())
+                        .merge(invoice.getIssuedAt().atZone(zone).toLocalDate(), finalAmount, BigDecimal::add));
+        return result;
+    }
+
+    @FunctionalInterface
+    private interface StaffLineVisitor {
+        void visit(Invoice invoice, BookingLineItem line, BigDecimal listAmount, BigDecimal finalAmount, int qty);
+    }
+
+    private void forEachStaffLine(List<Invoice> invoices, StaffLineVisitor visitor) {
         Map<UUID, List<BookingLineItem>> linesByBooking = fetchLinesByBooking(invoices);
         Map<UUID, Booking> bookingsById = fetchBookingsById(invoices);
-        Map<UUID, BookingLineAggregate> byStaff = new HashMap<>();
+        Set<UUID> memberIds = fetchActiveMemberIds(bookingsById.values());
         for (Invoice invoice : invoices) {
             List<BookingLineItem> lines = linesByBooking.getOrDefault(invoice.getBookingId(), List.of());
             if (lines.isEmpty()) {
                 continue;
             }
-            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines);
+            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines, memberIds);
             Map<UUID, BillLinePreview> previewByLineId = previewIndex(bill);
             BigDecimal paidShare = paidShareAfterBillDiscount(bill);
             for (BookingLineItem line : lines) {
@@ -84,15 +116,9 @@ public class InvoiceSalesAggregationService {
                             : listAmount)
                             .multiply(paidShare).setScale(2, RoundingMode.HALF_UP);
                 }
-                byStaff.compute(line.getStaffId(), (k, acc) -> {
-                    BookingLineAggregate current = acc == null ? new BookingLineAggregate() : acc;
-                    return current.add(listAmount, finalAmount, qty);
-                });
+                visitor.visit(invoice, line, listAmount, finalAmount, qty);
             }
         }
-        Map<UUID, StaffLineAggregate> result = new HashMap<>();
-        byStaff.forEach((staffId, acc) -> result.put(staffId, acc.toStaffAggregate()));
-        return result;
     }
 
     public record StaffSaleLineDetail(
@@ -104,13 +130,14 @@ public class InvoiceSalesAggregationService {
     public List<StaffSaleLineDetail> listSaleLinesForStaff(List<Invoice> invoices, UUID staffId, ZoneId zone) {
         Map<UUID, List<BookingLineItem>> linesByBooking = fetchLinesByBooking(invoices);
         Map<UUID, Booking> bookingsById = fetchBookingsById(invoices);
+        Set<UUID> memberIds = fetchActiveMemberIds(bookingsById.values());
         List<StaffSaleLineDetail> rows = new ArrayList<>();
         for (Invoice invoice : invoices) {
             List<BookingLineItem> lines = linesByBooking.getOrDefault(invoice.getBookingId(), List.of());
             if (lines.isEmpty()) {
                 continue;
             }
-            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines);
+            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines, memberIds);
             Map<UUID, BillLinePreview> previewByLineId = previewIndex(bill);
             BigDecimal paidShare = paidShareAfterBillDiscount(bill);
             Instant when = invoice.getIssuedAt() != null ? invoice.getIssuedAt() : Instant.now();
@@ -146,13 +173,14 @@ public class InvoiceSalesAggregationService {
     public Map<String, ServiceLineAggregate> aggregateByServiceName(List<Invoice> invoices) {
         Map<UUID, List<BookingLineItem>> linesByBooking = fetchLinesByBooking(invoices);
         Map<UUID, Booking> bookingsById = fetchBookingsById(invoices);
+        Set<UUID> memberIds = fetchActiveMemberIds(bookingsById.values());
         Map<String, ServiceLineAggregate> byService = new HashMap<>();
         for (Invoice invoice : invoices) {
             List<BookingLineItem> lines = linesByBooking.getOrDefault(invoice.getBookingId(), List.of());
             if (lines.isEmpty()) {
                 continue;
             }
-            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines);
+            BillPreviewResponse bill = billPreviewForInvoice(invoice, bookingsById.get(invoice.getBookingId()), lines, memberIds);
             Map<UUID, BillLinePreview> previewByLineId = previewIndex(bill);
             BigDecimal paidShare = paidShareAfterBillDiscount(bill);
             for (BookingLineItem line : lines) {
@@ -219,6 +247,25 @@ public class InvoiceSalesAggregationService {
                 .collect(Collectors.toMap(Booking::getId, b -> b));
     }
 
+    /** One query for everyone with an active membership instead of a membership lookup per invoice. */
+    private Set<UUID> fetchActiveMemberIds(Collection<Booking> bookings) {
+        LocalDate today = LocalDate.now(IST);
+        Set<UUID> memberIds = new HashSet<>();
+        bookings.stream().map(Booking::getTenantId).distinct().forEach(tenantId -> memberIds.addAll(
+                membershipSubscriptionRepository.findCustomerIdsWithMembership(
+                        tenantId, MembershipStatus.ACTIVE, today)));
+        return memberIds;
+    }
+
+    /** False when resolving the promo could only return an empty result, so its queries can be skipped. */
+    private static boolean hasPromo(Booking booking, Set<UUID> memberIds) {
+        return memberIds.contains(booking.getCustomerId())
+                || booking.getCouponId() != null
+                || booking.getOfferId() != null
+                || booking.getPendingMembershipPlanId() != null
+                || booking.getPendingPackagePlanId() != null;
+    }
+
     private Map<UUID, BillLinePreview> previewIndex(BillPreviewResponse bill) {
         if (bill == null || bill.getLines() == null) {
             return Map.of();
@@ -235,24 +282,26 @@ public class InvoiceSalesAggregationService {
      * promo resolution failures fall back to no-promo instead of throwing (mirrors
      * BookingService#billPreviewForList's handling of the same non-live-checkout case).
      */
-    private BillPreviewResponse billPreviewForInvoice(Invoice invoice, Booking booking, List<BookingLineItem> lines) {
+    private BillPreviewResponse billPreviewForInvoice(
+            Invoice invoice, Booking booking, List<BookingLineItem> lines, Set<UUID> memberIds) {
         if (booking == null) {
             return null;
         }
-        GstCalculationService.PromoContext promo;
-        try {
-            promo = promoResolutionService.resolveForBooking(
-                    booking.getTenantId(),
-                    booking.getBranchId(),
-                    booking.getCustomerId(),
-                    booking.getCouponId(),
-                    booking.getOfferId(),
-                    booking.getPendingMembershipPlanId(),
-                    booking.getPendingPackagePlanId());
-        } catch (BadRequestException | ResourceNotFoundException ex) {
-            log.warn("Skipping promo re-resolution for historical invoice {} (booking {}): {}",
-                    invoice.getId(), booking.getId(), ex.getMessage());
-            promo = GstCalculationService.PromoContext.empty();
+        GstCalculationService.PromoContext promo = GstCalculationService.PromoContext.empty();
+        if (hasPromo(booking, memberIds)) {
+            try {
+                promo = promoResolutionService.resolveForBooking(
+                        booking.getTenantId(),
+                        booking.getBranchId(),
+                        booking.getCustomerId(),
+                        booking.getCouponId(),
+                        booking.getOfferId(),
+                        booking.getPendingMembershipPlanId(),
+                        booking.getPendingPackagePlanId());
+            } catch (BadRequestException | ResourceNotFoundException ex) {
+                log.warn("Skipping promo re-resolution for historical invoice {} (booking {}): {}",
+                        invoice.getId(), booking.getId(), ex.getMessage());
+            }
         }
         BillPreviewResponse bill = gstCalculationService.calculate(booking, lines, promo);
         // false: a credit package that has since expired must not block reporting on past redemptions.
